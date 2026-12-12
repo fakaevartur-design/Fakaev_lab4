@@ -25,7 +25,8 @@
         <!-- Размер массива и кнопка генерации -->
         <Label Grid.Row="0" Grid.Column="0" Content="Размер массива:" Margin="3"/>
         <TextBox Grid.Row="0" Grid.Column="1" 
-                 Text="{Binding ArraySize, UpdateSourceTrigger=PropertyChanged}" Margin="3"/>
+                 Text="{Binding ArraySize, UpdateSourceTrigger=PropertyChanged}" 
+                 Margin="3"/>
         <Button Grid.Row="0" Grid.Column="2" Content="Сгенерировать" 
                 Command="{Binding GenerateArrayCommand}" Margin="3"/>
 

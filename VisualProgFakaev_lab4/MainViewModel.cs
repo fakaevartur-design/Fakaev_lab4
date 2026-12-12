@@ -3,16 +3,16 @@ using CommunityToolkit.Mvvm.Input;
 using System;
 using System.Threading;
 using System.Windows;
+using System.Threading.Tasks;
 
 namespace VisualProgFakaev_lab4
 {
     public partial class MainViewModel : ObservableObject
     {
+        // Наблюдаемые свойства 
         private readonly ArraySorter _sorter;
-        private readonly SynchronizationContext _uiContext;
         private int[] _originalArray;
 
-        // Наблюдаемые свойства 
         [ObservableProperty]
         private int _arraySize = 1000;
 
@@ -31,101 +31,71 @@ namespace VisualProgFakaev_lab4
         [ObservableProperty]
         private string _totalComparisons = "Общее число сравнений: 0";
 
-        [ObservableProperty]
-        private bool _canGenerate = true;
-
+        // Асинхронные команды (умеют отслеживать состояние выполнения IsRunning)
+        public IAsyncRelayCommand GenerateArrayCommand { get; }
+        public IAsyncRelayCommand BubbleSortCommand { get; }
+        public IAsyncRelayCommand QuickSortCommand { get; }
+        public IAsyncRelayCommand InsertionSortCommand { get; }
         public MainViewModel()
         {
             _sorter = new ArraySorter();
-            _uiContext = SynchronizationContext.Current ?? new SynchronizationContext();
-
-            // Подписка на события завершения сортировки 
-            _sorter.BubbleSortCompleted += OnBubbleSortCompleted;
-            _sorter.QuickSortCompleted += OnQuickSortCompleted;
-            _sorter.InsertionSortCompleted += OnInsertionSortCompleted;
+            GenerateArrayCommand = new AsyncRelayCommand(GenerateArrayAsync, CanGenerateArray);
+            BubbleSortCommand = new AsyncRelayCommand(BubbleSortAsync, CanSortBubble);
+            QuickSortCommand = new AsyncRelayCommand(QuickSortAsync, CanSortQuick);
+            InsertionSortCommand = new AsyncRelayCommand(InsertionSortAsync, CanSortInsertion);
         }
-
-        // Команда генерации массива 
-        [RelayCommand(CanExecute = nameof(CanGenerateArray))]
-        private void GenerateArray()
+        private bool CanGenerateArray() => !GenerateArrayCommand.IsRunning;
+        private bool CanSortBubble() => _originalArray != null && !BubbleSortCommand.IsRunning;
+        private bool CanSortQuick() => _originalArray != null && !QuickSortCommand.IsRunning;
+        private bool CanSortInsertion() => _originalArray != null && !InsertionSortCommand.IsRunning;
+        private async Task GenerateArrayAsync()
         {
+            // Имитация небольшой задержки (как в методичке)
+            await Task.Delay(100);
+
             _originalArray = _sorter.GenerateRandomArray(ArraySize);
-            // Отображаем первые 20 элементов 
-            OriginalArrayString = "Исходный массив: " + string.Join(", ", _originalArray, 0, Math.Min(20,_originalArray.Length)) + (ArraySize > 20 ? "..." : "");
-            // Сбрасываем предыдущие результаты 
+            OriginalArrayString = "Исходный массив: " + string.Join(", ", _originalArray, 0, Math.Min(20, _originalArray.Length)) + (ArraySize > 20 ? "..." : "");
+
             BubbleSortResult = QuickSortResult = InsertionSortResult = null;
             TotalComparisons = "Общее число сравнений: 0";
-            // Обновляем состояние команд сортировок 
+            // После генерации массива вручную уведомляем кнопки сортировок, что теперь они могут работать
             BubbleSortCommand.NotifyCanExecuteChanged();
             QuickSortCommand.NotifyCanExecuteChanged();
             InsertionSortCommand.NotifyCanExecuteChanged();
         }
-
-        private bool CanGenerateArray() => CanGenerate;
-
-        // Пузырьковая сортировка 
-        private bool CanSortBubble() => _originalArray != null && BubbleSortResult != "Сортируется...";
-        [RelayCommand(CanExecute = nameof(CanSortBubble))]
-        private void BubbleSort()
+        // Пузырьковая сортировка
+        private async Task BubbleSortAsync()
         {
+            // 1. Выполняется в UI-потоке (кнопка в этот момент уже заблокирована командой)
             BubbleSortResult = "Сортируется...";
-            BubbleSortCommand.NotifyCanExecuteChanged();
-            Thread thread = new Thread(() => _sorter.BubbleSort(_originalArray));
-            thread.Start();
+
+            // 2. Отдаём задачу в пул потоков и освобождаем UI-поток до получения результата
+            var result = await _sorter.BubbleSortAsync(_originalArray);
+
+            // 3. После await мы автоматически снова в UI-потоке! Никакой _uiContext.Post не нужен
+            BubbleSortResult = $"Пузырьковая: {FormatArray(result.SortedArray)}, время: {result.ElapsedMilliseconds:F2} мс, сравнений: {result.Comparisons}";
+            UpdateTotalComparisons();
         }
 
         // Быстрая сортировка 
-        private bool CanSortQuick() => _originalArray != null && QuickSortResult != "Сортируется...";
-        [RelayCommand(CanExecute = nameof(CanSortQuick))]
-        private void QuickSort()
+        private async Task QuickSortAsync()
         {
             QuickSortResult = "Сортируется...";
-            QuickSortCommand.NotifyCanExecuteChanged();
-            Thread thread = new Thread(() => _sorter.QuickSort(_originalArray));
-            thread.Start();
+            var result = await _sorter.QuickSortAsync(_originalArray);
+            QuickSortResult = $"Быстрая: {FormatArray(result.SortedArray)}, время: {result.ElapsedMilliseconds:F2} мс, сравнений: {result.Comparisons}";
+            UpdateTotalComparisons();
         }
+
 
         // Сортировка вставками 
-        private bool CanSortInsertion() => _originalArray != null && InsertionSortResult != "Сортируется...";
-        [RelayCommand(CanExecute = nameof(CanSortInsertion))]
-        private void InsertionSort()
+        private async Task InsertionSortAsync()
         {
             InsertionSortResult = "Сортируется...";
-            InsertionSortCommand.NotifyCanExecuteChanged();
-            Thread thread = new Thread(() => _sorter.InsertionSort(_originalArray));
-            thread.Start();
+            var result = await _sorter.InsertionSortAsync(_originalArray);
+            InsertionSortResult = $"Вставками: {FormatArray(result.SortedArray)}, время: {result.ElapsedMilliseconds:F2} мс, сравнений: {result.Comparisons}";
+            UpdateTotalComparisons();
         }
-
         // Обработчики событий (вызываются из фоновых потоков) 
-        private void OnBubbleSortCompleted(int[] sortedArray, long comparisons, double elapsedMs)
-        {
-            _uiContext.Post(_ =>
-            {
-                BubbleSortResult = $"Пузырьковая: {FormatArray(sortedArray)}, время: {elapsedMs:F2} мс, сравнений: { comparisons}"; 
-                UpdateTotalComparisons();
-                BubbleSortCommand.NotifyCanExecuteChanged();
-            }, null);
-        }
-
-        private void OnQuickSortCompleted(int[] sortedArray, long comparisons, double elapsedMs)
-        {
-            _uiContext.Post(_ =>
-            {
-                QuickSortResult = $"Быстрая: {FormatArray(sortedArray)}, время: {elapsedMs:F2} мс, сравнений: { comparisons}"; 
-                UpdateTotalComparisons();
-                QuickSortCommand.NotifyCanExecuteChanged();
-            }, null);
-        }
-
-        private void OnInsertionSortCompleted(int[] sortedArray, long comparisons, double elapsedMs)
-        {
-            _uiContext.Post(_ =>
-            {
-                InsertionSortResult = $"Вставками: {FormatArray(sortedArray)}, время: {elapsedMs:F2} мс, сравнений: { comparisons}"; 
-                UpdateTotalComparisons();
-                InsertionSortCommand.NotifyCanExecuteChanged();
-            }, null);
-        }
 
         private void UpdateTotalComparisons()
         {

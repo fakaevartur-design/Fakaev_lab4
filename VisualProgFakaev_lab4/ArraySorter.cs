@@ -7,17 +7,13 @@ using System.Diagnostics;
 
 namespace VisualProgFakaev_lab4
 {
+    public record SortResult(int[] SortedArray, long Comparisons, double ElapsedMilliseconds);
+
     public class ArraySorter
     {
         // Общий счётчик сравнений (разделяемый ресурс) 
         private long _totalComparisons;
         private readonly object _locker = new object();
-
-        // Делегаты и события для уведомления о завершении сортировки 
-        public delegate void SortCompletedHandler(int[] sortedArray, long comparisons, double elapsedMilliseconds);
-        public event SortCompletedHandler BubbleSortCompleted;
-        public event SortCompletedHandler QuickSortCompleted;
-        public event SortCompletedHandler InsertionSortCompleted;
 
         // Свойство для доступа к общему счётчику 
         public long TotalComparisons => _totalComparisons;
@@ -41,49 +37,55 @@ namespace VisualProgFakaev_lab4
         }
 
         // Метод для пузырьковой сортировки (запускается в потоке) 
-        public void BubbleSort(int[] originalArray)
+        public Task<SortResult> BubbleSortAsync(int[] originalArray)
         {
-            int[] array = CopyArray(originalArray);
-            long comparisons = 0;
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-
-            for (int i = 0; i < array.Length - 1; i++)
+            return Task.Run(() =>
             {
-                for (int j = 0; j < array.Length - 1 - i; j++)
+                int[] array = CopyArray(originalArray);
+                long comparisons = 0;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+
+                for (int i = 0; i < array.Length - 1; i++)
                 {
-                    comparisons++;
-                    if (array[j] > array[j + 1])
+                    for (int j = 0; j < array.Length - 1 - i; j++)
                     {
-                        int temp = array[j];
-                        array[j] = array[j + 1];
-                        array[j + 1] = temp;
+                        comparisons++;
+                        if (array[j] > array[j + 1])
+                        {
+                            int temp = array[j];
+                            array[j] = array[j + 1];
+                            array[j + 1] = temp;
+                        }
                     }
                 }
-            }
 
-            watch.Stop();
-            lock (_locker)
-            {
-                _totalComparisons += comparisons;
-            }
-            BubbleSortCompleted?.Invoke(array, comparisons, watch.Elapsed.TotalMilliseconds);
+                watch.Stop();
+                lock (_locker)
+                {
+                    _totalComparisons += comparisons;
+                }
+                return new SortResult(array, comparisons, watch.Elapsed.TotalMilliseconds);
+            });
         }
 
         // Метод для быстрой сортировки (обёртка) 
-        public void QuickSort(int[] originalArray)
+        public Task<SortResult> QuickSortAsync(int[] originalArray)
         {
-            int[] array = CopyArray(originalArray);
-            long comparisons = 0;
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-
-            QuickSortRecursive(array, 0, array.Length - 1, ref comparisons);
-
-            watch.Stop();
-            lock (_locker)
+            return Task.Run(() =>
             {
-                _totalComparisons += comparisons;
-            }
-            QuickSortCompleted?.Invoke(array, comparisons, watch.Elapsed.TotalMilliseconds);
+                int[] array = CopyArray(originalArray);
+                long comparisons = 0;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+
+                QuickSortRecursive(array, 0, array.Length - 1, ref comparisons);
+
+                watch.Stop();
+                lock (_locker)
+                {
+                    _totalComparisons += comparisons;
+                }
+                return new SortResult(array, comparisons, watch.Elapsed.TotalMilliseconds);
+            });
         }
 
         private void QuickSortRecursive(int[] arr, int left, int right, ref long comparisons)
@@ -118,32 +120,36 @@ namespace VisualProgFakaev_lab4
         }
 
         // Метод для сортировки вставками 
-        public void InsertionSort(int[] originalArray)
+        public Task<SortResult> InsertionSortAsync(int[] originalArray)
         {
-            int[] array = CopyArray(originalArray);
-            long comparisons = 0;
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-
-            for (int i = 1; i < array.Length; i++)
+            return Task.Run(() =>
             {
-                int key = array[i];
-                int j = i - 1;
-                while (j >= 0 && array[j] > key)
+                int[] array = CopyArray(originalArray);
+                long comparisons = 0;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+
+                for (int i = 1; i < array.Length; i++)
                 {
-                    comparisons++;
-                    array[j + 1] = array[j];
-                    j--;
+                    int key = array[i];
+                    int j = i - 1;
+                    while (j >= 0 && array[j] > key)
+                    {
+                        comparisons++;
+                        array[j + 1] = array[j];
+                        j--;
+                    }
+                    comparisons++; // учёт последнего сравнения, когда условие не выполнено 
+                    array[j + 1] = key;
                 }
-                comparisons++; // учёт последнего сравнения, когда условие не выполнено 
-                array[j + 1] = key;
-            }
 
-            watch.Stop();
-            lock (_locker)
-            {
-                _totalComparisons += comparisons;
-            }
-            InsertionSortCompleted?.Invoke(array, comparisons, watch.Elapsed.TotalMilliseconds);
+                watch.Stop();
+                lock (_locker)
+                {
+                    _totalComparisons += comparisons;
+                }
+                return new SortResult(array, comparisons, watch.Elapsed.TotalMilliseconds);
+            });
+            
         }
     }
 }
