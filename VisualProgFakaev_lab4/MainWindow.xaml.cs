@@ -19,6 +19,7 @@ namespace VisualProgFakaev_lab4
         public MainWindow()
         {
             InitializeComponent();
+            DataContext = new MainViewModel();
         }
     }
 }
